@@ -29,7 +29,7 @@ public class GeminiSpeechTests
         var track = new GoogleAudioTrackPayload
         {
             Model = GoogleAudioTrackPayload.ModelTts38, MultiSpeaker = false,
-            Speaker1Voice38 = "catalog-id", SpeechStyle = "Calm"
+            Speaker1Voice38 = "Friendly narrator (en-US, female) [catalog-id]", SpeechStyle = "Calm"
         };
         using var json = JsonDocument.Parse(GoogleSpeech38.BuildRequest(track, "Hello there").ToJsonString());
         var root = json.RootElement;
@@ -60,13 +60,19 @@ public class GeminiSpeechTests
     {
         var groups = GoogleSpeech38.StudioVoices();
         Assert.That(groups.Values.SelectMany(x => x).Distinct().Count(), Is.EqualTo(30));
-        using var page = JsonDocument.Parse("""{"voices":[{"id":"id-1","display_name":"Display name","context":"News"},{"id":"id-2","context":"Audiobook"},{"id":"id-1","context":"News"}],"next_page_token":"next"}""");
+        using var page = JsonDocument.Parse("""{"voices":[{"id":"id-1","display_name":"Display name","context":"News","language_code":"en-US","gender":"female"},{"id":"id-2","context":"Audiobook"},{"id":"id-1","context":"News"},{"id":"Kore","context":"News"},{"id":"custom","type":"prompted","context":"News"},{"id":"id-4","persona":"Narrator"}],"next_page_token":"next"}""");
         GoogleSpeech38.AddCatalogPage(groups, page.RootElement);
         using var second = JsonDocument.Parse("""{"voices":[{"id":"id-3","context":"News"}]}""");
         GoogleSpeech38.AddCatalogPage(groups, second.RootElement);
         var menu = GoogleSpeech38.ToMenu(groups);
-        Assert.That(menu["News"], Is.EqualTo(new[] { "id-1", "id-3" }));
+        Assert.That(menu.Keys.First(), Is.EqualTo("Studio voices"));
+        Assert.That(menu["Studio voices"].Length, Is.EqualTo(30));
+        Assert.That(menu["News"], Is.EqualTo(new[] { "Display name (en-US, female) [id-1]", "id-3" }));
         Assert.That(menu["Audiobook"], Is.EqualTo(new[] { "id-2" }));
+        Assert.That(menu["Other"], Is.EqualTo(new[] { "id-4" }));
+        Assert.That(menu.ContainsKey("Narrator"), Is.False);
+        Assert.That(GoogleSpeech38.VoiceId(menu["News"][0]), Is.EqualTo("id-1"));
+        Assert.That(GoogleSpeech38.VoiceId("Kore"), Is.EqualTo("Kore"));
         Assert.That(GoogleSpeech38.ReadString(page.RootElement, "next_page_token", "nextPageToken"), Is.EqualTo("next"));
     }
 

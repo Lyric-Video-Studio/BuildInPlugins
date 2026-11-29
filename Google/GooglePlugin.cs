@@ -384,7 +384,7 @@ namespace GooglePlugin
 
             if (_speechVoiceCatalog != null)
             {
-                return _speechVoiceCatalog;
+                return _speechVoiceCatalog.ToDictionary(group => group.Key, group => group.Value.ToArray());
             }
 
             var groups = GoogleSpeech38.StudioVoices();
@@ -415,7 +415,7 @@ namespace GooglePlugin
                 while (!string.IsNullOrEmpty(pageToken));
 
                 _speechVoiceCatalog = GoogleSpeech38.ToMenu(groups);
-                return _speechVoiceCatalog;
+                return _speechVoiceCatalog.ToDictionary(group => group.Key, group => group.Value.ToArray());
             }
             catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException)
             {
