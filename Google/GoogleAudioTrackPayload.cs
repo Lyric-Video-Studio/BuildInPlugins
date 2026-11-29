@@ -6,6 +6,7 @@ namespace GooglePlugin
     public class GoogleAudioTrackPayload : IPayloadPropertyVisibility
     {
         public const string ModelTts = "gemini-3.1-flash-tts-preview";
+        public const string ModelTts38 = "gemini-3.8-flash-tts";
         public const string ModelLyriaClip = "lyria-3-clip-preview";
         public const string ModelLyria35 = "lyria-3.5";
 
@@ -14,7 +15,8 @@ namespace GooglePlugin
         public const string ModelLyriaPro = ModelLyria35;
         public const string LegacyModelLyriaProPreview = "lyria-3-pro-preview";
 
-        [PropertyComboOptions([ModelTts, ModelLyriaClip, ModelLyria35])]
+        [PropertyComboOptions([ModelTts, ModelTts38, ModelLyriaClip, ModelLyria35])]
+        [TriggerReload]
         public string Model { get; set; } = "gemini-3.1-flash-tts-preview";
 
         [Description("Shared instructions for the scene, tone, pronunciation or accent")]
@@ -40,8 +42,28 @@ namespace GooglePlugin
         [PropertyComboOptions(["Puck", "Zephyr", "Charon", "Kore", "Fenrir", "Leda", "Orus", "Aoede"])]
         public string Speaker2Voice { get; set; } = "Puck";
 
+        [CustomName("Prompt")]
+        [Description("Optional delivery instructions for Gemini 3.8 TTS")]
+        public string SpeechStyle { get; set; } = "";
+
+        [CustomName("Speaker1Voice")]
+        public string Speaker1Voice38 { get; set; } = "Zephyr";
+
+        [CustomName("Speaker2Voice")]
+        public string Speaker2Voice38 { get; set; } = "Puck";
+
         public bool ShouldPropertyBeVisible(string propertyName, object trackPayload, object itemPayload)
         {
+            if (propertyName is nameof(SpeechStyle) or nameof(Speaker1Voice38) or nameof(Speaker2Voice38))
+            {
+                return Model == ModelTts38 && (propertyName != nameof(Speaker2Voice38) || MultiSpeaker);
+            }
+
+            if (Model == ModelTts38 && propertyName is (nameof(Prompt) or nameof(Temperature) or nameof(Speaker1Voice) or nameof(Speaker2Voice)))
+            {
+                return false;
+            }
+
             if (IsLyriaModel(Model))
             {
                 if (propertyName is nameof(Temperature) or nameof(MultiSpeaker) or nameof(Speaker1Name) or nameof(Speaker1Voice) or nameof(Speaker2Name) or nameof(Speaker2Voice))
