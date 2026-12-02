@@ -205,6 +205,13 @@ namespace BflTxtToImgPlugin
 
                         resp = JsonHelper.DeserializeString<ResultResponse>(stringResp);
 
+                        if (resp.Status is StatusResponse.Request_Moderated or StatusResponse.Content_Moderated)
+                        {
+                            var status = resp.Status == StatusResponse.Request_Moderated ? "Request Moderated" : "Content Moderated";
+                            progressAction?.Invoke(status);
+                            return new ImageResponse { Success = false, ErrorMsg = FormatModerationError(resp, status) };
+                        }
+
                         progressAction?.Invoke(resp.Status.ToString());
 
                         if (resp.Status == StatusResponse.Ready)
@@ -244,6 +251,25 @@ namespace BflTxtToImgPlugin
             }
 
             return new ImageResponse { Success = false, ErrorMsg = "Unknown error" };
+        }
+
+        private static string FormatModerationError(ResultResponse response, string status)
+        {
+            if (response.AdditionalProperties.TryGetValue("details", out var details) &&
+                details is JsonObject detailObject &&
+                detailObject["Moderation Reasons"] is JsonArray reasons)
+            {
+                var messages = reasons.OfType<JsonValue>()
+                    .Select(reason => reason.TryGetValue<string>(out var message) ? message : null)
+                    .Where(message => !string.IsNullOrWhiteSpace(message));
+                var reasonText = string.Join(", ", messages);
+                if (reasonText.Length > 0)
+                {
+                    return $"{status}: {reasonText}";
+                }
+            }
+
+            return status;
         }
 
         public async Task<string> Initialize(object settings)

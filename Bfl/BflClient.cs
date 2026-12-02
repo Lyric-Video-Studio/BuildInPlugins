@@ -2919,6 +2919,7 @@ namespace Bfl
     {
 
         [System.Runtime.Serialization.EnumMember(Value = @"Task not found")]
+        [JsonStringEnumMemberName("Task not found")]
         Task_not_found = 0,
 
         [System.Runtime.Serialization.EnumMember(Value = @"Pending")]
@@ -2931,9 +2932,11 @@ namespace Bfl
         Generating = 7,
 
         [System.Runtime.Serialization.EnumMember(Value = @"Request Moderated")]
+        [JsonStringEnumMemberName("Request Moderated")]
         Request_Moderated = 2,
 
         [System.Runtime.Serialization.EnumMember(Value = @"Content Moderated")]
+        [JsonStringEnumMemberName("Content Moderated")]
         Content_Moderated = 3,
 
         [System.Runtime.Serialization.EnumMember(Value = @"Ready")]
