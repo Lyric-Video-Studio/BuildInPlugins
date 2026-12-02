@@ -11,7 +11,7 @@ namespace GooglePlugin
 {
 #pragma warning disable CS1998 // Async method lacks 'await' operators and will run synchronously
 
-    public class GooglePlugin : IImagePlugin, IAudioPlugin, ICancellableGeneration, IVideoPlugin, IImportFromImage, ITrackPayloadFromModel, IPluginSupportedModels
+    public class GooglePlugin : IImagePlugin, IAudioPlugin, ICancellableGeneration, IVideoPlugin, IImportFromImage, ITrackPayloadFromModel, IPluginSupportedModels, IMenuSelectionOptionsForProperty
     {
         public const string PluginName = "GooglePluginBuildIn";
         public string UniqueName { get => PluginName; }
@@ -182,6 +182,11 @@ namespace GooglePlugin
                 if (GoogleAudioTrackPayload.IsLyriaModel(tp.Model))
                 {
                     return await GetMusicAudio(tp, ip, folderToSaveAudio);
+                }
+
+                if (tp.Model == GoogleAudioTrackPayload.ModelTts38)
+                {
+                    return await GetSpeech38(tp, ip, folderToSaveAudio);
                 }
 
                 var prompt = (tp.Prompt + "\n" + ip.Prompt).Trim();
@@ -365,6 +370,94 @@ namespace GooglePlugin
                 }
             }
             return new AudioResponse { Success = false, ErrorMsg = "Track playoad or item payload object not valid" };
+        }
+
+        private Dictionary<string, string[]>? _speechVoiceCatalog;
+
+        public async Task<Dictionary<string, string[]>> MenuSelectionOptionsForProperty(string propertyName)
+        {
+            if (CurrentTrackType != IPluginBase.TrackType.Audio ||
+                propertyName is not (nameof(GoogleAudioTrackPayload.Speaker1Voice38) or nameof(GoogleAudioTrackPayload.Speaker2Voice38)))
+            {
+                return new();
+            }
+
+            if (_speechVoiceCatalog != null)
+            {
+                return _speechVoiceCatalog.ToDictionary(group => group.Key, group => group.Value.ToArray());
+            }
+
+            var groups = GoogleSpeech38.StudioVoices();
+            if (string.IsNullOrWhiteSpace(_connectionSettings.AccessToken))
+            {
+                return GoogleSpeech38.ToMenu(groups);
+            }
+
+            try
+            {
+                using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+                client.DefaultRequestHeaders.Add("x-goog-api-key", _connectionSettings.AccessToken);
+                string? pageToken = null;
+                do
+                {
+                    var url = "https://generativelanguage.googleapis.com/v1beta/voices?type=prebuilt&page_size=1000";
+                    if (!string.IsNullOrEmpty(pageToken))
+                    {
+                        url += "&page_token=" + Uri.EscapeDataString(pageToken);
+                    }
+
+                    using var response = await client.GetAsync(url);
+                    response.EnsureSuccessStatusCode();
+                    using var page = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                    GoogleSpeech38.AddCatalogPage(groups, page.RootElement);
+                    pageToken = GoogleSpeech38.ReadString(page.RootElement, "next_page_token", "nextPageToken");
+                }
+                while (!string.IsNullOrEmpty(pageToken));
+
+                _speechVoiceCatalog = GoogleSpeech38.ToMenu(groups);
+                return _speechVoiceCatalog.ToDictionary(group => group.Key, group => group.Value.ToArray());
+            }
+            catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException)
+            {
+                // Keep the documented studio voices usable if catalog lookup is unavailable.
+                return GoogleSpeech38.ToMenu(groups);
+            }
+        }
+
+        private async Task<AudioResponse> GetSpeech38(GoogleAudioTrackPayload tp, GoogleAudioItemPayload ip, string folderToSaveAudio)
+        {
+            try
+            {
+                var request = GoogleSpeech38.BuildRequest(tp, ip.Prompt);
+                using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+                client.DefaultRequestHeaders.Add("x-goog-api-key", _connectionSettings.AccessToken);
+                using var content = new StringContent(request.ToJsonString(), Encoding.UTF8, "application/json");
+                using var response = await client.PostAsync("https://generativelanguage.googleapis.com/v1beta/interactions", content, ct);
+                var body = await response.Content.ReadAsStringAsync(ct);
+                if (!response.IsSuccessStatusCode)
+                {
+                    return new AudioResponse { Success = false, ErrorMsg = body };
+                }
+
+                using var document = JsonDocument.Parse(body);
+                var audio = GoogleSpeech38.ReadAudio(document.RootElement);
+                if (audio == null || audio.Length == 0)
+                {
+                    return new AudioResponse { Success = false, ErrorMsg = "No audio data was returned" };
+                }
+
+                var path = Path.Combine(folderToSaveAudio, $"{Guid.NewGuid()}.wav");
+                await System.IO.File.WriteAllBytesAsync(path, audio, ct);
+                return new AudioResponse { Success = true, AudioFile = path, AudioFormat = "wav" };
+            }
+            catch (OperationCanceledException)
+            {
+                return new AudioResponse { Success = false, ErrorMsg = "Cancelled" };
+            }
+            catch (Exception ex) when (ex is ArgumentException or HttpRequestException or JsonException or FormatException)
+            {
+                return new AudioResponse { Success = false, ErrorMsg = ex.Message };
+            }
         }
 
         private async Task<AudioResponse> GetMusicAudio(GoogleAudioTrackPayload tp, GoogleAudioItemPayload ip, string folderToSaveAudio)
@@ -882,6 +975,7 @@ namespace GooglePlugin
             if (JsonHelper.DeepCopy<ConnectionSettings>(settings) is ConnectionSettings s)
             {
                 _connectionSettings = s;
+                _speechVoiceCatalog = null;
                 _isInitialized = !string.IsNullOrEmpty(s.AccessToken);
                 _googleAi = new Client(
                     apiKey: _connectionSettings.AccessToken
@@ -1044,6 +1138,7 @@ namespace GooglePlugin
                 Model(IPluginBase.TrackType.Video, "Veo", "veo-3.1-lite-generate-preview"),
                 Model(IPluginBase.TrackType.Video, "Gemini Omni", VideoTrackPayload.ModelGeminiOmni12Flash),
                 Model(IPluginBase.TrackType.Audio, "Gemini TTS", GoogleAudioTrackPayload.ModelTts),
+                Model(IPluginBase.TrackType.Audio, "Gemini TTS", GoogleAudioTrackPayload.ModelTts38),
                 Model(IPluginBase.TrackType.Audio, "Lyria", GoogleAudioTrackPayload.ModelLyriaClip),
                 Model(IPluginBase.TrackType.Audio, "Lyria", GoogleAudioTrackPayload.ModelLyriaPro)
             ];
