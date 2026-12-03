@@ -17,7 +17,7 @@ namespace GooglePlugin
 
         [PropertyComboOptions([ModelTts, ModelTts38, ModelLyriaClip, ModelLyria35])]
         [TriggerReload]
-        public string Model { get; set; } = "gemini-3.1-flash-tts-preview";
+        public string Model { get; set; } = ModelTts38;
 
         [Description("Shared instructions for the scene, tone, pronunciation or accent")]
         public string Prompt { get; set; } = "## Scene: <insert scene here>. ## Sample Context: <insert context here>. ## Transcript: ";

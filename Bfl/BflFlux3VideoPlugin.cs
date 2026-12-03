@@ -171,7 +171,8 @@ namespace BflTxtToImgPlugin
             var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
-                throw new InvalidOperationException($"BFL video request failed ({(int)response.StatusCode}): {GetApiError(responseText)}");
+                var summary = $"BFL video request failed ({(int)response.StatusCode})";
+                throw new InvalidOperationException(FormatApiError(summary, responseText));
             }
 
             var result = JsonSerializer.Deserialize<Flux3SubmitResponse>(responseText);
@@ -194,7 +195,8 @@ namespace BflTxtToImgPlugin
                 var responseText = await response.Content.ReadAsStringAsync(cancellationToken);
                 if (!response.IsSuccessStatusCode)
                 {
-                    return new VideoResponse { Success = false, ErrorMsg = $"BFL polling failed ({(int)response.StatusCode}): {GetApiError(responseText)}" };
+                    var summary = $"BFL polling failed ({(int)response.StatusCode})";
+                    return new VideoResponse { Success = false, ErrorMsg = FormatApiError(summary, responseText) };
                 }
 
                 using var document = JsonDocument.Parse(responseText);
@@ -227,7 +229,7 @@ namespace BflTxtToImgPlugin
 
                 if (status is "Error" or "Failed" or "Task not found" or "Request Moderated" or "Content Moderated")
                 {
-                    return new VideoResponse { Success = false, ErrorMsg = GetApiError(responseText) };
+                    return new VideoResponse { Success = false, ErrorMsg = FormatApiError(status, root) };
                 }
 
                 await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
@@ -278,25 +280,90 @@ namespace BflTxtToImgPlugin
             return status ?? "Polling";
         }
 
-        private static string GetApiError(string json)
+        private static string FormatApiError(string summary, string json)
         {
             try
             {
                 using var document = JsonDocument.Parse(json);
-                var root = document.RootElement;
-                if (root.TryGetProperty("detail", out var detail))
-                {
-                    return detail.ValueKind == JsonValueKind.String ? detail.GetString() : detail.ToString();
-                }
-                if (root.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.String)
-                {
-                    return message.GetString();
-                }
+                return FormatApiError(summary, document.RootElement);
             }
             catch (JsonException)
             {
+                return summary;
             }
-            return json;
+        }
+
+        private static string FormatApiError(string summary, JsonElement root)
+        {
+            const int maxDetailLength = 500;
+            var detail = ReadApiError(root);
+            if (string.IsNullOrEmpty(detail))
+            {
+                return summary;
+            }
+
+            if (detail.Length > maxDetailLength)
+            {
+                detail = detail[..maxDetailLength].TrimEnd() + "…";
+            }
+
+            return $"{summary}: {detail}";
+        }
+
+        private static string ReadApiError(JsonElement root)
+        {
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return ReadErrorMessages(root);
+            }
+
+            if (root.TryGetProperty("detail", out var detail) &&
+                ReadErrorMessages(detail) is { Length: > 0 } detailText)
+            {
+                return detailText;
+            }
+
+            if (root.TryGetProperty("details", out var details) &&
+                details.ValueKind == JsonValueKind.Object &&
+                details.TryGetProperty("Moderation Reasons", out var reasons) &&
+                ReadErrorMessages(reasons) is { Length: > 0 } reasonText)
+            {
+                return reasonText;
+            }
+
+            return ReadErrorMessage(root);
+        }
+
+        private static string ReadErrorMessages(JsonElement value)
+        {
+            if (value.ValueKind != JsonValueKind.Array)
+            {
+                return ReadErrorMessage(value);
+            }
+
+            return string.Join(" | ", value.EnumerateArray()
+                .Select(ReadErrorMessage)
+                .Where(message => !string.IsNullOrEmpty(message))
+                .Distinct()
+                .Take(3));
+        }
+
+        private static string ReadErrorMessage(JsonElement value)
+        {
+            if (value.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var name in new[] { "msg", "message" })
+                {
+                    if (value.TryGetProperty(name, out var message) &&
+                        message.ValueKind == JsonValueKind.String &&
+                        message.GetString().Trim() is { Length: > 0 } text)
+                    {
+                        return text;
+                    }
+                }
+            }
+
+            return value.ValueKind == JsonValueKind.String ? value.GetString().Trim() : null;
         }
 
         private static List<(string Path, double Seconds)> GetImageKeyframes(VideoItemPayload item)
