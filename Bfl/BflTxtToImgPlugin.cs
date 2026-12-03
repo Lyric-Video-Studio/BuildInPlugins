@@ -107,6 +107,27 @@ namespace BflTxtToImgPlugin
 
                         imageRequest = await SubmitOutpaintRequestAsync(newTp.OutpaintSettings, inputImages.First());
                     }
+                    else if (newTp.Mode == TrackPayload.ModeFlux31)
+                    {
+                        var settings = newTp.Flux31Settings;
+                        var prompt = $"{newIp.Prompt} {settings.Prompt}".Trim();
+                        var payload = new Dictionary<string, object>
+                        {
+                            ["prompt"] = prompt,
+                            ["aspect_ratio"] = settings.AspectRatio,
+                            ["resolution"] = settings.Resolution,
+                            ["mode"] = settings.Mode,
+                            ["grounding"] = settings.Grounding,
+                            ["safety_tolerance"] = settings.SafetyTolerance,
+                            ["output_format"] = settings.OutputFormat
+                        };
+                        if (settings.Width != 0 || settings.Height != 0)
+                        {
+                            payload["width"] = settings.Width;
+                            payload["height"] = settings.Height;
+                        }
+                        imageRequest = await SubmitFlux3ImagePayloadAsync("https://api.bfl.ai/v1/flux-3.1-image", payload, inputImages);
+                    }
                     else if (newTp.Mode == TrackPayload.ModeFlux3)
                     {
                         var prompt = $"{newIp.Prompt} {newTp.Flux3Settings.Prompt}".Trim();
@@ -414,6 +435,21 @@ namespace BflTxtToImgPlugin
                 return (true, "");
             }
 
+            if (tp.Mode == TrackPayload.ModeFlux31)
+            {
+                var settings = tp.Flux31Settings;
+                var width = settings.Width;
+                var height = settings.Height;
+                if ((width != 0 || height != 0) &&
+                    (width < 177 || height < 177 || (long)width * height < 250000 ||
+                     (long)width * height > 16820000 || Math.Max(width, height) > 8L * Math.Min(width, height)))
+                {
+                    return (false, "Invalid FLUX.3.1 dimensions");
+                }
+                return string.IsNullOrWhiteSpace($"{ip.Prompt} {settings.Prompt}")
+                    ? (false, "Prompt missing") : (true, "");
+            }
+
             var prompt = tp.Mode == TrackPayload.ModeFlux3
                 ? $"{ip.Prompt} {tp.Flux3Settings.Prompt}".Trim()
                 : $"{ip.Prompt} {tp.SettingsNew.Prompt}".Trim();
@@ -717,9 +753,6 @@ namespace BflTxtToImgPlugin
 
         private async Task<AsyncResponse> SubmitFlux3ImageRequestAsync(Flux3ImageSettings settings, string prompt, List<string> inputImages)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.bfl.ai/v1/flux-3-image");
-            request.Headers.Accept.Add(MediaTypeWithQualityHeaderValue.Parse("application/json"));
-
             var payload = new Dictionary<string, object>
             {
                 ["prompt"] = prompt,
@@ -728,6 +761,14 @@ namespace BflTxtToImgPlugin
                 ["safety_tolerance"] = settings.SafetyTolerance,
                 ["grounding"] = settings.Grounding
             };
+
+            return await SubmitFlux3ImagePayloadAsync("https://api.bfl.ai/v1/flux-3-image", payload, inputImages);
+        }
+
+        private async Task<AsyncResponse> SubmitFlux3ImagePayloadAsync(string endpoint, Dictionary<string, object> payload, List<string> inputImages)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+            request.Headers.Accept.Add(MediaTypeWithQualityHeaderValue.Parse("application/json"));
 
             if (inputImages.Count > 0)
             {
