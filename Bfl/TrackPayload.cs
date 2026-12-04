@@ -8,6 +8,7 @@ namespace BflTxtToImgPlugin
     {
         public const string ModeFlux2 = "FLUX.2";
         public const string ModeFlux3 = "FLUX.3";
+        public const string ModeFlux31 = "FLUX.3.1";
         public const string ModeOutpaint = "Outpaint";
 
         private Flux2Inputs txt2ImgPayloadNew = new();
@@ -15,8 +16,8 @@ namespace BflTxtToImgPlugin
         private FluxOutpaintSettings outpaintSettings = new();
 
         [TriggerReload]
-        [PropertyComboOptions([ModeFlux3, ModeFlux2, ModeOutpaint])]
-        public string Mode { get; set; } = ModeFlux3;
+        [PropertyComboOptions([ModeFlux3, ModeFlux31, ModeFlux2, ModeOutpaint])]
+        public string Mode { get; set; } = ModeFlux31;
 
         [Description("Image settings")]
         [IgnorePropertyName]
@@ -29,6 +30,12 @@ namespace BflTxtToImgPlugin
         [CustomName("Settings")]
         [HideAllChildren]
         public Flux3ImageSettings Flux3Settings { get => flux3ImageSettings; set => flux3ImageSettings = value; }
+
+        [Description("FLUX.3.1 image settings")]
+        [IgnorePropertyName]
+        [CustomName("Settings")]
+        [HideAllChildren]
+        public Flux31ImageSettings Flux31Settings { get; set; } = new();
 
         [Description("Outpaint settings")]
         [IgnorePropertyName]
@@ -72,6 +79,11 @@ namespace BflTxtToImgPlugin
                 if (propertyName == nameof(Flux3Settings))
                 {
                     return tp.Mode == ModeFlux3;
+                }
+
+                if (propertyName == nameof(Flux31Settings))
+                {
+                    return tp.Mode == ModeFlux31;
                 }
 
                 if (propertyName == nameof(OutpaintSettings))

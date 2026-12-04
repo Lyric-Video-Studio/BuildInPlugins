@@ -51,7 +51,7 @@ namespace BflTxtToImgPlugin
                     return false;
                 }
 
-                if (tp.Mode == TrackPayload.ModeFlux3 && propertyName == nameof(Seed))
+                if ((tp.Mode == TrackPayload.ModeFlux3 || tp.Mode == TrackPayload.ModeFlux31) && propertyName == nameof(Seed))
                 {
                     return false;
                 }
