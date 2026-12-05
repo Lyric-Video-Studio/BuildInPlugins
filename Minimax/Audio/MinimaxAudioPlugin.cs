@@ -6,25 +6,25 @@ namespace MinimaxPlugin.Audio
 {
 #pragma warning disable CS1998 // Async method lacks 'await' operators and will run synchronously
 
-    public class MinimaxAudioPlugin : IAudioPlugin, ISaveConnectionSettings, ISaveAndRefresh, IValidateBothPayloads, IDisposable
+    public class MinimaxAudioPlugin : IAudioPlugin, ISaveConnectionSettings, IValidateBothPayloads, IDisposable
     {
         public const string PluginName = "MinimaxAudioBuildIn";
         public string UniqueName { get => PluginName; }
-        public string DisplayName { get => "Minimax (TTS & Music)"; }
+        public string DisplayName { get => "Minimax (TTS)"; }
 
         public object GeneralDefaultSettings => new ConnectionSettings();
 
-        private const string DiscontinuedMusicError = "MiniMax discontinued free Music API models on August 20, 2026. Paid music models require existing Music API access. New users can use https://www.minimax.io/audio.";
+        private const string DiscontinuedMusicError = "MiniMax music generation and covers are no longer supported. Select a different music plugin or a speech model for text-to-speech.";
 
         private bool _isInitialized;
 
         public bool IsInitialized => _isInitialized;
 
-        public string SettingsHelpText => "Hosted by Minimax. You need your authorization token. Music generation and cover require existing paid Music API access from before August 20, 2026. Free music endpoints have been discontinued. New users can use MiniMax Audio.";
+        public string SettingsHelpText => "Hosted by Minimax. You need to have your authorization token";
 
         public bool AsynchronousGeneration { get; } = true;
 
-        public string[] SettingsLinks => new[] { "https://www.minimax.io/platform/user-center/basic-information/interface-key", "https://www.minimax.io/platform/user-center/basic-information", "https://www.minimax.io/audio" };
+        public string[] SettingsLinks => new[] { "https://www.minimax.io/platform/user-center/basic-information/interface-key", "https://www.minimax.io/platform/user-center/basic-information" };
 
         public IPluginBase.TrackType CurrentTrackType { get; set; }
 
@@ -46,7 +46,7 @@ namespace MinimaxPlugin.Audio
 
         public async Task<AudioResponse> GetAudio(object trackPayload, object itemsPayload, string folderToSaveAudio)
         {
-            if (trackPayload is T2ARequest request && MusicRequest.IsDiscontinuedFreeModel(request.Model))
+            if (trackPayload is T2ARequest request && MusicRequest.IsMusicModel(request.Model))
                 return new AudioResponse { Success = false, ErrorMsg = DiscontinuedMusicError };
 
             using var httpClient = new HttpClient() { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
@@ -59,7 +59,7 @@ namespace MinimaxPlugin.Audio
             httpClient.DefaultRequestHeaders.TryAddWithoutValidation("authority", "api.minimaxi.chat");
             httpClient.DefaultRequestHeaders.TryAddWithoutValidation("content-type", "application/json");
 
-            if (trackPayload is T2ARequest tp && itemsPayload is ItemPayload ip && JsonHelper.DeepCopy<ItemPayload>(ip) is ItemPayload newIp)
+            if (trackPayload is T2ARequest tp && itemsPayload is ItemPayload ip)
             {
                 tp.Text = ip.Text;
                 tp.TimberWeights = [new TimberWeight() { Weight = 1, VoiceId = tp.VoiceSetting.VoiceId }];
@@ -68,47 +68,7 @@ namespace MinimaxPlugin.Audio
 
                 try
                 {
-                    if (MusicRequest.IsMusicModel(tp.Model))
-                    {
-                        newIp.MusicReq.Prompt = ip.Prompt;
-                        newIp.MusicReq.Model = tp.Model;
-                        newIp.MusicReq.AudioSetting = tp.AudioSetting;
-
-                        if(!string.IsNullOrEmpty(newIp.MusicReq.Audio) && File.Exists(newIp.MusicReq.Audio))
-                        {
-                            newIp.MusicReq.Audio = Convert.ToBase64String(await File.ReadAllBytesAsync(newIp.MusicReq.Audio));
-                        }
-                        if (tp.Model.Contains("cover", StringComparison.OrdinalIgnoreCase) && newIp.MusicReq.UseCoverPreprocess && string.IsNullOrEmpty(newIp.MusicReq.CoverFeatureId))
-                        {
-                            var preprocessRequest = new MusicCoverPreprocessRequest();
-                            if (Uri.TryCreate(newIp.MusicReq.Audio, UriKind.Absolute, out var audioUri) && !audioUri.IsFile)
-                                preprocessRequest.AudioUrl = newIp.MusicReq.Audio;
-                            else
-                                preprocessRequest.AudioBase64 = newIp.MusicReq.Audio;
-                            if (string.IsNullOrEmpty(preprocessRequest.AudioUrl) && string.IsNullOrEmpty(preprocessRequest.AudioBase64))
-                                return new AudioResponse { Success = false, ErrorMsg = "A reference audio file or public URL is required for a music cover." };
-                            var preBody = new StringContent(JsonHelper.Serialize(preprocessRequest));
-                            preBody.Headers.ContentType = MediaTypeHeaderValue.Parse("application/json");
-                            var preResponse = await httpClient.PostAsync("v1/music_cover_preprocess", preBody);
-                            var preText = await preResponse.Content.ReadAsStringAsync();
-                            var pre = JsonHelper.DeserializeString<MusicCoverPreprocessResponse>(preText);
-                            if (!preResponse.IsSuccessStatusCode || pre?.BaseResp?.StatusCode != 0 || string.IsNullOrEmpty(pre?.CoverFeatureId))
-                                return new AudioResponse { Success = false, ErrorMsg = $"Cover preprocessing failed: {pre?.BaseResp?.StatusMsg ?? preText}" };
-                            newIp.MusicReq.CoverFeatureId = pre.CoverFeatureId;
-                            if (string.IsNullOrWhiteSpace(newIp.MusicReq.Lyrics)) newIp.MusicReq.Lyrics = pre.FormattedLyrics;
-                            newIp.MusicReq.Audio = null;
-                            ip.MusicReq.CoverFeatureId = newIp.MusicReq.CoverFeatureId;
-                            if (string.IsNullOrWhiteSpace(ip.MusicReq.Lyrics)) ip.MusicReq.Lyrics = newIp.MusicReq.Lyrics;
-                            saveAndRefreshCallback?.Invoke(true);
-                        }
-
-                        if (!string.IsNullOrWhiteSpace(newIp.MusicReq.CoverFeatureId)) { newIp.MusicReq.Audio = null; }
-                        serialized = JsonHelper.Serialize(newIp.MusicReq);
-                    }
-                    else
-                    {
-                        serialized = JsonHelper.Serialize(tp);
-                    }
+                    serialized = JsonHelper.Serialize(tp);
                 }
                 catch (Exception ex)
                 {
@@ -119,14 +79,7 @@ namespace MinimaxPlugin.Audio
                 var stringContent = new StringContent(serialized);
                 stringContent.Headers.ContentType = MediaTypeHeaderValue.Parse("application/json");
 
-                var endpoint = "v1/t2a_v2";
-
-                if (MusicRequest.IsMusicModel(tp.Model))
-                {
-                    endpoint = "v1/music_generation";
-                }
-
-                var resp = await httpClient.PostAsync(endpoint, stringContent);
+                var resp = await httpClient.PostAsync("v1/t2a_v2", stringContent);
                 var respString = await resp.Content.ReadAsStringAsync();
                 T2AResponse respSerialized = null;
                 try
@@ -383,12 +336,12 @@ namespace MinimaxPlugin.Audio
 
         public List<string> FilePathsOnPayloads(object T2ARequest, object itemPayload)
         {
-            return itemPayload is ItemPayload ip && !string.IsNullOrWhiteSpace(ip.MusicReq.Audio) ? [ip.MusicReq.Audio] : new List<string>();
+            return itemPayload is ItemPayload ip && !string.IsNullOrWhiteSpace(ip.MusicReq?.Audio) ? [ip.MusicReq.Audio] : new List<string>();
         }
 
         public void ReplaceFilePathsOnPayloads(List<string> originalPath, List<string> newPath, object T2ARequest, object itemPayload)
         {
-            if (itemPayload is ItemPayload ip) for (var i = 0; i < originalPath.Count; i++) if (ip.MusicReq.Audio == originalPath[i]) ip.MusicReq.Audio = newPath[i];
+            if (itemPayload is ItemPayload ip && ip.MusicReq != null) for (var i = 0; i < originalPath.Count; i++) if (ip.MusicReq.Audio == originalPath[i]) ip.MusicReq.Audio = newPath[i];
         }
 
         private Action<object> saveConnectionSettings;
@@ -398,40 +351,14 @@ namespace MinimaxPlugin.Audio
             this.saveConnectionSettings = saveConnectionSettings;
         }
 
-        private Action<bool> saveAndRefreshCallback;
-
-        public void SetSaveAndRefreshCallback(Action<bool> saveAndRefreshCallback)
-        {
-            this.saveAndRefreshCallback = saveAndRefreshCallback;
-        }
-
         public (bool payloadOk, string reasonIfNot) ValidatePayloads(object trackPaylod, object itemPayload)
         {
             if (trackPaylod is T2ARequest tp && itemPayload is ItemPayload ip)
             {
-                if (MusicRequest.IsDiscontinuedFreeModel(tp.Model))
+                if (MusicRequest.IsMusicModel(tp.Model))
                     return (false, DiscontinuedMusicError);
 
-                if (MusicRequest.IsMusicModel(tp.Model))
-                {
-                    if (!string.IsNullOrEmpty(ip.MusicReq.Lyrics) && ip.MusicReq.Lyrics.Replace("[intro]", "").Replace("[verse]", "").Replace("[chorus]", "").Replace("[bridge]", "").Replace("[outro]", "").Length > 3500)
-                    {
-                        return (false, "Lyrics too long, max 3500 characters");
-                    }
-
-                    if (tp.Model.Contains("cover") && ip.Prompt.Length < 10) return (false, "Cover style prompt must be at least 10 characters.");
-                    if (!string.IsNullOrEmpty(ip.MusicReq.CoverFeatureId) && (ip.MusicReq.Lyrics?.Length < 10 || ip.MusicReq.Lyrics.Length > 1000)) return (false, "Advanced cover lyrics must be 10–1000 characters.");
-                    if (tp.Model.Contains("cover") && string.IsNullOrWhiteSpace(ip.MusicReq.Audio) && string.IsNullOrWhiteSpace(ip.MusicReq.CoverFeatureId)) return (false, "Cover requires reference audio or a cover feature ID.");
-                    if (!string.IsNullOrEmpty(ip.Prompt) && ip.Prompt.Length > 300)
-                    {
-                        return (false, "Prompt too long, max 300 characters");
-                    }
-                    return (!string.IsNullOrEmpty(ip.Prompt), "Prompt must be defined");
-                }
-                else
-                {
-                    return (!string.IsNullOrEmpty(ip.Text), "Text empty");
-                }
+                return (!string.IsNullOrEmpty(ip.Text), "Text empty");
             }
 
             return (true, "");
@@ -441,7 +368,7 @@ namespace MinimaxPlugin.Audio
         {
             if (payload is ItemPayload ip)
             {
-                ip.Prompt = text;
+                ip.Text = text;
             }
         }
 
