@@ -366,10 +366,7 @@ namespace MinimaxPlugin.Audio
 
         public void AppendToPayloadFromLyrics(string text, object payload)
         {
-            if (payload is ItemPayload ip)
-            {
-                ip.Text = text;
-            }
+            // Previously used only for music prompts.
         }
 
         public void UserDataDeleteRequested()
