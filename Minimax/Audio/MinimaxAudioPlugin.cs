@@ -14,15 +14,17 @@ namespace MinimaxPlugin.Audio
 
         public object GeneralDefaultSettings => new ConnectionSettings();
 
+        private const string DiscontinuedMusicError = "MiniMax discontinued free Music API models on August 20, 2026. Paid music models require existing Music API access. New users can use https://www.minimax.io/audio.";
+
         private bool _isInitialized;
 
         public bool IsInitialized => _isInitialized;
 
-        public string SettingsHelpText => "Hosted by Minimax. You need to have your authorization token";
+        public string SettingsHelpText => "Hosted by Minimax. You need your authorization token. Music generation and cover require existing paid Music API access from before August 20, 2026. Free music endpoints have been discontinued. New users can use MiniMax Audio.";
 
         public bool AsynchronousGeneration { get; } = true;
 
-        public string[] SettingsLinks => new[] { "https://www.minimax.io/platform/user-center/basic-information/interface-key", "https://www.minimax.io/platform/user-center/basic-information" };
+        public string[] SettingsLinks => new[] { "https://www.minimax.io/platform/user-center/basic-information/interface-key", "https://www.minimax.io/platform/user-center/basic-information", "https://www.minimax.io/audio" };
 
         public IPluginBase.TrackType CurrentTrackType { get; set; }
 
@@ -44,6 +46,9 @@ namespace MinimaxPlugin.Audio
 
         public async Task<AudioResponse> GetAudio(object trackPayload, object itemsPayload, string folderToSaveAudio)
         {
+            if (trackPayload is T2ARequest request && MusicRequest.IsDiscontinuedFreeModel(request.Model))
+                return new AudioResponse { Success = false, ErrorMsg = DiscontinuedMusicError };
+
             using var httpClient = new HttpClient() { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
             httpClient.DefaultRequestHeaders.Remove("accept");
 
@@ -404,6 +409,9 @@ namespace MinimaxPlugin.Audio
         {
             if (trackPaylod is T2ARequest tp && itemPayload is ItemPayload ip)
             {
+                if (MusicRequest.IsDiscontinuedFreeModel(tp.Model))
+                    return (false, DiscontinuedMusicError);
+
                 if (MusicRequest.IsMusicModel(tp.Model))
                 {
                     if (!string.IsNullOrEmpty(ip.MusicReq.Lyrics) && ip.MusicReq.Lyrics.Replace("[intro]", "").Replace("[verse]", "").Replace("[chorus]", "").Replace("[bridge]", "").Replace("[outro]", "").Length > 3500)
