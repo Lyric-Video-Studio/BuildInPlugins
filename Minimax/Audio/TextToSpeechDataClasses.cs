@@ -14,6 +14,8 @@ namespace MinimaxPlugin.Audio
         public const string MusicModelLegacyFree = "music-2.6-free";
         public const string MusicCoverFree = "music-cover-free";
 
+        public static bool IsDiscontinuedFreeModel(string model) => model is MusicModelFree or MusicModelLegacyFree or MusicCoverFree;
+
         [JsonPropertyName("model")]
         [IgnoreDynamicEdit]
         public string Model { get; set; } = MusicModel;
@@ -27,22 +29,22 @@ namespace MinimaxPlugin.Audio
         [IgnoreDynamicEdit]
         public string Prompt { get; set; } = "";
 
-        [Description("Whether to automatically generate lyrics based on the prompt description. Only supported on music-2.6 / music-2.6-free")]
+        [Description("Whether to automatically generate lyrics based on the prompt description. Only supported on music-2.6")]
         [JsonPropertyName("lyrics_optimizer")]
         public bool LyricsOptimizer { get; set; }
 
-        [Description("Whether to generate instrumental music (no vocals). Only supported on music-2.6 / music-2.6-free.")]
+        [Description("Whether to generate instrumental music (no vocals). Only supported on music-2.6.")]
         [JsonPropertyName("is_instrumental")]
         public bool IsInstrumental { get; set; }
 
         [JsonPropertyName("audio_base64")]
         public string Audio { get; set; }
 
-        [Description("For music-cover, use the free audio preprocessing stage to extract the feature ID and editable lyrics.")]
+        [Description("For music-cover, use the audio preprocessing stage to extract the feature ID and editable lyrics.")]
         [JsonIgnore]
         public bool UseCoverPreprocess { get; set; } = true;
 
-        [Description("Advanced cover feature ID, filled by free preprocessing and valid for 24 hours.")]
+        [Description("Advanced cover feature ID, filled by preprocessing and valid for 24 hours.")]
         [JsonIgnore]
         public string CoverFeatureId { get; set; }
 
@@ -87,8 +89,9 @@ namespace MinimaxPlugin.Audio
         /// Desired model. Includes: speech-02-hd, speech-01-turbo, speech-01-hd, speech-01-turbo.
         /// </summary>
         [JsonPropertyName("model")]
-        [PropertyComboOptions(["speech-2.8-hd", "speech-2.8-turbo", "speech-2.6-hd", "speech-2.6-turbo", MusicRequest.MusicModel, MusicRequest.MusicModelLegacy, MusicRequest.MusicCover, MusicRequest.MusicModelFree, MusicRequest.MusicModelLegacyFree, MusicRequest.MusicCoverFree])]
-        public string Model { get; set; } = MusicRequest.MusicModel;
+        [PropertyComboOptions(["speech-2.8-hd", "speech-2.8-turbo", "speech-2.6-hd", "speech-2.6-turbo", MusicRequest.MusicModel, MusicRequest.MusicModelLegacy, MusicRequest.MusicCover])]
+        [Description("Music models require paid MiniMax Music API access established before August 20, 2026. Free music endpoints have been discontinued.")]
+        public string Model { get; set; } = "speech-2.8-hd";
 
         /// <summary>
         /// Text to be synthesized. Character limit < 5000 chars.
@@ -298,11 +301,11 @@ namespace MinimaxPlugin.Audio
         [JsonPropertyName("audio")]
         public string Audio { get; set; }
 
-        [Description("For music-cover, use the free audio preprocessing stage to extract the feature ID and editable lyrics.")]
+        [Description("For music-cover, use the audio preprocessing stage to extract the feature ID and editable lyrics.")]
         [JsonIgnore]
         public bool UseCoverPreprocess { get; set; } = true;
 
-        [Description("Advanced cover feature ID, filled by free preprocessing and valid for 24 hours.")]
+        [Description("Advanced cover feature ID, filled by preprocessing and valid for 24 hours.")]
         [JsonIgnore]
         public string CoverFeatureId { get; set; }
 
