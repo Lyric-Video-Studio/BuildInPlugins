@@ -5,30 +5,21 @@ namespace MinimaxPlugin.Audio
     public class ItemPayload : IPayloadPropertyVisibility
     {
         public string Text { get; set; }
+
+        // Preserve old project data without exposing music controls.
+        [IgnoreDynamicEdit]
         public string Prompt { get; set; }
 
-        [ParentName("")]
-        public MusicRequest MusicReq { get; set; } = new MusicRequest();
+        [IgnoreDynamicEdit]
+        public MusicRequest MusicReq { get; set; }
 
         public bool ShouldPropertyBeVisible(string propertyName, object trackPayload, object itemPayload)
         {
-            if (trackPayload is T2ARequest tp)
-            {
-                if (propertyName is nameof(ItemPayload.Text))
-                {
-                    return !MusicRequest.IsMusicModel(tp.Model);
-                }
-                else if (propertyName == nameof(ItemPayload.Prompt) || propertyName is nameof(MusicRequest.Lyrics) 
-                    or nameof(MusicRequest.IsInstrumental) 
-                    or nameof(MusicRequest.LyricsOptimizer) or nameof(MusicRequest.AudioSetting) or nameof(MusicRequest.UseCoverPreprocess) or nameof(MusicRequest.CoverFeatureId))
-                {
-                    return MusicRequest.IsMusicModel(tp.Model);
-                } 
-                else if (propertyName == nameof(MusicRequest.Audio))
-                {
-                    return tp.Model != null && tp.Model.Contains("cover");
-                }
-            }
+            if (propertyName is nameof(Prompt) or nameof(MusicReq))
+                return false;
+
+            if (propertyName == nameof(Text) && trackPayload is T2ARequest tp)
+                return !MusicRequest.IsMusicModel(tp.Model);
 
             return true;
         }
