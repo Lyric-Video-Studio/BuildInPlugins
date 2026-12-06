@@ -5,6 +5,8 @@ using System.Text.Json.Serialization;
 
 namespace MinimaxPlugin.Audio
 {
+    // Retain serialized music settings and model IDs so old projects can still be loaded and saved.
+    // These are not available for generation or editing.
     public class MusicRequest
     {
         public const string MusicModel = "music-3.0";
@@ -19,43 +21,29 @@ namespace MinimaxPlugin.Audio
         public string Model { get; set; } = MusicModel;
 
         [JsonPropertyName("lyrics")]
-        [Description("Song lyrics, using \n to separate lines. Supports structure tags: [Intro], [Verse], [Pre Chorus], [Chorus], [Interlude], [Bridge], [Outro], [Post Chorus], [Transition], [Break], [Hook], [Build Up], [Inst], [Solo]")]
-        [EnableTextEditExpand]
+        [IgnoreDynamicEdit]
         public string Lyrics { get; set; } = "";
 
         [JsonPropertyName("prompt")]
         [IgnoreDynamicEdit]
         public string Prompt { get; set; } = "";
 
-        [Description("Whether to automatically generate lyrics based on the prompt description. Only supported on music-2.6 / music-2.6-free")]
         [JsonPropertyName("lyrics_optimizer")]
+        [IgnoreDynamicEdit]
         public bool LyricsOptimizer { get; set; }
 
-        [Description("Whether to generate instrumental music (no vocals). Only supported on music-2.6 / music-2.6-free.")]
         [JsonPropertyName("is_instrumental")]
+        [IgnoreDynamicEdit]
         public bool IsInstrumental { get; set; }
 
         [JsonPropertyName("audio_base64")]
+        [IgnoreDynamicEdit]
         public string Audio { get; set; }
 
-        [Description("For music-cover, use the free audio preprocessing stage to extract the feature ID and editable lyrics.")]
-        [JsonIgnore]
-        public bool UseCoverPreprocess { get; set; } = true;
-
-        [Description("Advanced cover feature ID, filled by free preprocessing and valid for 24 hours.")]
-        [JsonIgnore]
-        public string CoverFeatureId { get; set; }
-
-        /// <summary>
-        /// Audio setting for the output audio file.
-        /// </summary>
         [JsonPropertyName("audio_setting")]
         [IgnoreDynamicEdit]
         public AudioSetting AudioSetting { get; set; } = new AudioSetting();
 
-        /// <summary>
-        /// This parameter controls the format of the output content.
-        /// </summary>
         [JsonPropertyName("output_format")]
         [IgnoreDynamicEdit]
         public string OutputFormat { get; set; } = "hex";
@@ -66,18 +54,6 @@ namespace MinimaxPlugin.Audio
         }
     }
 
-    public class MusicCoverPreprocessRequest
-    {
-        [JsonPropertyName("model")] public string Model { get; set; } = MusicRequest.MusicCover;
-        [JsonPropertyName("audio_url")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string AudioUrl { get; set; }
-        [JsonPropertyName("audio_base64")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string AudioBase64 { get; set; }
-    }
-    public class MusicCoverPreprocessResponse
-    {
-        [JsonPropertyName("cover_feature_id")] public string CoverFeatureId { get; set; }
-        [JsonPropertyName("formatted_lyrics")] public string FormattedLyrics { get; set; }
-        [JsonPropertyName("base_resp")] public BaseResponse BaseResp { get; set; }
-    }
     /// <summary>
     /// Represents the request payload for the Text-to-Speech API.
     /// </summary>
@@ -87,8 +63,8 @@ namespace MinimaxPlugin.Audio
         /// Desired model. Includes: speech-02-hd, speech-01-turbo, speech-01-hd, speech-01-turbo.
         /// </summary>
         [JsonPropertyName("model")]
-        [PropertyComboOptions(["speech-2.8-hd", "speech-2.8-turbo", "speech-2.6-hd", "speech-2.6-turbo", MusicRequest.MusicModel, MusicRequest.MusicModelLegacy, MusicRequest.MusicCover, MusicRequest.MusicModelFree, MusicRequest.MusicModelLegacyFree, MusicRequest.MusicCoverFree])]
-        public string Model { get; set; } = MusicRequest.MusicModel;
+        [PropertyComboOptions(["speech-2.8-hd", "speech-2.8-turbo", "speech-2.6-hd", "speech-2.6-turbo"])]
+        public string Model { get; set; } = "speech-2.8-hd";
 
         /// <summary>
         /// Text to be synthesized. Character limit < 5000 chars.
@@ -298,14 +274,6 @@ namespace MinimaxPlugin.Audio
         [JsonPropertyName("audio")]
         public string Audio { get; set; }
 
-        [Description("For music-cover, use the free audio preprocessing stage to extract the feature ID and editable lyrics.")]
-        [JsonIgnore]
-        public bool UseCoverPreprocess { get; set; } = true;
-
-        [Description("Advanced cover feature ID, filled by free preprocessing and valid for 24 hours.")]
-        [JsonIgnore]
-        public string CoverFeatureId { get; set; }
-
         /// <summary>
         /// The status of the audio generation.
         /// </summary>
@@ -408,8 +376,6 @@ namespace MinimaxPlugin.Audio
         [JsonPropertyName("voice_generation")]
         public List<VoiceGeneration> VoiceGeneration { get; set; }
 
-        [JsonPropertyName("music_generation")]
-        public List<MusicGeneration> MusicGeneration { get; set; }
     }
 
     /// <summary>
@@ -467,21 +433,6 @@ namespace MinimaxPlugin.Audio
 
         [JsonPropertyName("description")]
         public List<string> Description { get; set; }
-
-        [JsonPropertyName("created_time")]
-        public string CreatedTime { get; set; }
-    }
-
-    /// <summary>
-    /// Represents a music generation entry with voice, instrumental, and creation time information.
-    /// </summary>
-    public class MusicGeneration
-    {
-        [JsonPropertyName("voice_id")]
-        public string VoiceId { get; set; }
-
-        [JsonPropertyName("instrumental_id")]
-        public string InstrumentalId { get; set; }
 
         [JsonPropertyName("created_time")]
         public string CreatedTime { get; set; }
