@@ -10,7 +10,9 @@ public class GeminiSpeechTests
     public void LegacySettingsAndModelArePreserved()
     {
         var track = new GoogleAudioTrackPayload();
-        Assert.That(track.Model, Is.EqualTo("gemini-3.1-flash-tts-preview"));
+        Assert.That(track.Model, Is.EqualTo(GoogleAudioTrackPayload.ModelTts38));
+        Assert.That(track.ShouldPropertyBeVisible(nameof(track.Speaker1Voice38), track, null!), Is.True);
+        track.Model = GoogleAudioTrackPayload.ModelTts;
         Assert.That(track.ShouldPropertyBeVisible(nameof(track.Speaker1Voice), track, null!), Is.True);
         Assert.That(track.ShouldPropertyBeVisible(nameof(track.Speaker1Voice38), track, null!), Is.False);
         track.Model = GoogleAudioTrackPayload.ModelTts38;
