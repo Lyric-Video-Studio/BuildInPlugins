@@ -18,7 +18,7 @@ namespace BflTxtToImgPlugin
 
         [Description("Maximum simultaneous BFL image and video generations, including result polling. Default: 8. Adjust for your BFL account limits.")]
         [Range(1, 64)]
-        public int ConcurrencyLimit { get; set; } = 8;
+        public int ConcurrencyLimit { get; set; } = 5;
 
         public bool AllowMcpAccess { get; set; } = false;
 
