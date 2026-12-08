@@ -55,6 +55,8 @@ namespace GooglePlugin
                 var effectiveImages = CollectEffectiveImageReferences(tp, ip);
 
                 var prompt = (tp.Prompt + " " + ip.Prompt).Trim();
+                if (tp.Model == ImageTrackPayload.ModelNanoBanana3)
+                    return await GoogleNanoBanana3.GenerateAsync(tp, prompt, effectiveImages, _connectionSettings.AccessToken, ct);
                 var getCOnfig = new GenerateContentConfig
                 {
                     ThinkingConfig = tp.Model switch
@@ -71,7 +73,7 @@ namespace GooglePlugin
                     },
                     ImageConfig = new ImageConfig
                     {
-                        ImageSize = tp.Size,
+                        ImageSize = tp.Size == "8K" ? "4K" : tp.Size,
                         AspectRatio = tp.AspectRatio == "Auto" ? null : tp.AspectRatio
                     },
                     ResponseModalities = new List<string>
@@ -154,7 +156,7 @@ namespace GooglePlugin
                 item.ImageSource13, item.ImageSource14
             };
 
-            var maxReferences = ImageTrackPayload.SupportsExtendedReferenceImages(track.Model) ? 14 : 4;
+            var maxReferences = track.GetMaxReferenceImages();
             var result = new List<string>(maxReferences);
             for (var i = 0; i < maxReferences; i++)
             {
@@ -1128,6 +1130,7 @@ namespace GooglePlugin
         {
             return
             [
+                Model(IPluginBase.TrackType.Image, "Gemini", ImageTrackPayload.ModelNanoBanana3),
                 Model(IPluginBase.TrackType.Image, "Gemini", "gemini-nano-banana-2.1"),
                 Model(IPluginBase.TrackType.Image, "Gemini", "gemini-3.1-flash-image-preview"),
                 Model(IPluginBase.TrackType.Image, "Gemini", "gemini-3-pro-image-preview"),

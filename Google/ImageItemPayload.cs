@@ -50,19 +50,12 @@ namespace GooglePlugin
 
         public bool ShouldPropertyBeVisible(string propertyName, object trackPayload, object itemPayload)
         {
-            if (trackPayload is ImageTrackPayload tp &&
-                propertyName is nameof(ImageSource5)
-                    or nameof(ImageSource6)
-                    or nameof(ImageSource7)
-                    or nameof(ImageSource8)
-                    or nameof(ImageSource9)
-                    or nameof(ImageSource10)
-                    or nameof(ImageSource11)
-                    or nameof(ImageSource12)
-                    or nameof(ImageSource13)
-                    or nameof(ImageSource14))
+            if (trackPayload is ImageTrackPayload tp)
             {
-                return ImageTrackPayload.SupportsExtendedReferenceImages(tp.Model);
+                if (propertyName == nameof(Prompt))
+                    return tp.Model != ImageTrackPayload.ModelNanoBanana3 || tp.Mode != ImageTrackPayload.ModeUpscale;
+                if (propertyName.StartsWith(nameof(ImageSource), StringComparison.Ordinal))
+                    return tp.IsReferenceImageVisible(propertyName);
             }
 
             return true;
