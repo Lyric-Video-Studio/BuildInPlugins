@@ -162,6 +162,9 @@ jobs:
     - name: Test Google plugin
       run: dotnet test GooglePlugin.Tests/GooglePlugin.Tests.csproj -c Release -r linux-x64
 
+    - name: Test BFL plugin
+      run: dotnet test BflPlugin.Tests/BflPlugin.Tests.csproj -c Release -r linux-x64
+
     - name: Install Linux signing tools
       run: |
         sudo apt-get update

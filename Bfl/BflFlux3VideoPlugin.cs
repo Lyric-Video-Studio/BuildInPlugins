@@ -13,6 +13,7 @@ namespace BflTxtToImgPlugin
     /// </summary>
     public class BflFlux3VideoPlugin
     {
+        private const string Flux31VideoEndpoint = "https://api.bfl.ai/v1/flux-3.1-video";
         private const string Flux3VideoEndpoint = "https://api.bfl.ai/v1/flux-3-video";
         private const string FluxVideoEditEndpoint = "https://api.bfl.ai/v1/flux-tools/video-edit-v1";
         private const long MaxVideoEditBytes = 50L * 1024L * 1024L;
@@ -46,7 +47,7 @@ namespace BflTxtToImgPlugin
                     cancellationToken, () => progressCallback?.Invoke("Waiting for available BFL generation slot"));
 
                 var shouldResumeLegacyPolling = string.IsNullOrWhiteSpace(item.SubmittedMode) &&
-                    track.Mode != VideoTrackPayload.ModeDraftEnhance &&
+                    !track.IsFlux31 && track.Mode != VideoTrackPayload.ModeDraftEnhance &&
                     track.Mode != VideoTrackPayload.ModeVideoEdit;
                 var shouldResumePolling = !string.IsNullOrWhiteSpace(item.PollingUrl) &&
                     (item.SubmittedMode == track.Mode || shouldResumeLegacyPolling);
@@ -58,7 +59,8 @@ namespace BflTxtToImgPlugin
                 // Switching modes must create a new task, not re-poll a task from the previous mode.
                 item.PollingUrl = "";
                 var request = CreateRequest(track, item);
-                var endpoint = track.Mode == VideoTrackPayload.ModeVideoEdit ? FluxVideoEditEndpoint : Flux3VideoEndpoint;
+                var endpoint = track.IsFlux31 ? Flux31VideoEndpoint :
+                    track.Mode == VideoTrackPayload.ModeVideoEdit ? FluxVideoEditEndpoint : Flux3VideoEndpoint;
                 var submitted = await SubmitVideoAsync(request, endpoint);
                 item.PollingUrl = submitted.PollingUrl;
                 item.SubmittedMode = track.Mode;
@@ -85,6 +87,11 @@ namespace BflTxtToImgPlugin
         private static Dictionary<string, object> CreateRequest(VideoTrackPayload track, VideoItemPayload item)
         {
             var prompt = $"{item.Prompt} {track.Prompt}".Trim();
+            if (track.IsFlux31)
+            {
+                return CreateFlux31Request(track, item, prompt);
+            }
+
             if (track.Mode == VideoTrackPayload.ModeDraftEnhance)
             {
                 return new Dictionary<string, object>
@@ -156,6 +163,77 @@ namespace BflTxtToImgPlugin
             }
 
             return request;
+        }
+
+        private static Dictionary<string, object> CreateFlux31Request(VideoTrackPayload track, VideoItemPayload item, string prompt)
+        {
+            if (string.IsNullOrWhiteSpace(prompt))
+            {
+                throw new InvalidOperationException("Prompt missing");
+            }
+
+            var media = GetFlux31Media(track, item);
+            var request = new Dictionary<string, object>
+            {
+                ["prompt"] = prompt,
+                ["mode"] = track.OmniQuality,
+                ["aspect_ratio"] = track.OmniAspectRatio,
+                ["resolution"] = track.OmniResolution,
+                ["duration"] = item.Duration == "auto" ? "auto" : int.Parse(item.Duration),
+                ["safety_tolerance"] = track.SafetyTolerance,
+            };
+
+            if (track.Mode == VideoTrackPayload.ModeFlux31ImageToVideo)
+            {
+                request["start_frame"] = Convert.ToBase64String(File.ReadAllBytes(media[0].Path));
+            }
+            else if (media.Count > 0)
+            {
+                request["references"] = media.Select(reference =>
+                {
+                    var data = Convert.ToBase64String(File.ReadAllBytes(reference.Path));
+                    return new Dictionary<string, string>
+                    {
+                        ["type"] = reference.Type,
+                        ["base64"] = reference.Type == "audio" ? $"data:{reference.Mime};base64,{data}" : data,
+                    };
+                }).ToArray();
+            }
+
+            return request;
+        }
+
+        private static List<(string Path, string Type, string Mime)> GetFlux31Media(VideoTrackPayload track, VideoItemPayload item)
+        {
+            var startFrame = track.Mode == VideoTrackPayload.ModeFlux31ImageToVideo;
+            var paths = startFrame ? new[] { item.InputImage } :
+                item.OmniReferences.Where(path => !string.IsNullOrWhiteSpace(path)).ToArray();
+            var result = new List<(string Path, string Type, string Mime)>();
+            foreach (var source in paths)
+            {
+                var path = GetExistingPath(source);
+                var (type, mime) = Path.GetExtension(path).ToLowerInvariant() switch
+                {
+                    ".png" => ("image", "image/png"),
+                    ".jpg" or ".jpeg" => ("image", "image/jpeg"),
+                    ".webp" => ("image", "image/webp"),
+                    ".mp4" => ("video", "video/mp4"),
+                    ".mp3" => ("audio", "audio/mpeg"),
+                    ".wav" => ("audio", "audio/wav"),
+                    _ => throw new InvalidOperationException("FLUX 3.1 references must be PNG, JPEG, WebP, MP4, MP3 or WAV files"),
+                };
+                if (startFrame && type != "image")
+                {
+                    throw new InvalidOperationException("FLUX 3.1 start frame must be an image");
+                }
+                var maxBytes = type == "video" ? 50_000_000L : 20_000_000L;
+                if (new FileInfo(path).Length > maxBytes)
+                {
+                    throw new InvalidOperationException($"FLUX 3.1 {type} reference must be {maxBytes / 1_000_000} MB or smaller");
+                }
+                result.Add((path, type, mime));
+            }
+            return result;
         }
 
         private async Task<Flux3SubmitResponse> SubmitVideoAsync(Dictionary<string, object> request, string endpoint)
@@ -479,7 +557,7 @@ namespace BflTxtToImgPlugin
         public object CopyPayloadForTrack(object obj) => CurrentTrackType == IPluginBase.TrackType.Video ? JsonHelper.DeepCopy<VideoTrackPayload>(obj) : throw new NotImplementedException();
         public object CopyPayloadForItem(object obj) => CurrentTrackType == IPluginBase.TrackType.Video ? JsonHelper.DeepCopy<VideoItemPayload>(obj) : throw new NotImplementedException();
         public object ItemPayloadFromLyrics(string lyric) => CurrentTrackType == IPluginBase.TrackType.Video ? new VideoItemPayload { Prompt = lyric } : null;
-        public object ItemPayloadFromImageSource(string imageSource) => CurrentTrackType == IPluginBase.TrackType.Video ? new VideoItemPayload { InputImage = imageSource } : null;
+        public object ItemPayloadFromImageSource(string imageSource) => CurrentTrackType == IPluginBase.TrackType.Video ? new VideoItemPayload { InputImage = imageSource, Reference1 = imageSource } : null;
         public void AppendToPayloadFromLyrics(string text, object payload) { if (payload is VideoItemPayload item) item.Prompt = text; }
         public Task<string> TestInitialization() => Task.FromResult("");
         public void SetCancallationToken(CancellationToken token) => cancellationToken = token;
@@ -516,6 +594,11 @@ namespace BflTxtToImgPlugin
 
             try
             {
+                if (track.IsFlux31)
+                {
+                    GetFlux31Media(track, item);
+                }
+
                 if (track.Mode == VideoTrackPayload.ModeDraftEnhance)
                 {
                     GetExistingPath(item.DraftCache);
@@ -546,14 +629,14 @@ namespace BflTxtToImgPlugin
         public List<string> FilePathsOnPayloads(object trackPayload, object itemPayload)
         {
             if (itemPayload is not VideoItemPayload item) return new();
-            return new[] { item.InputImage, item.InputImage2, item.InputImage3, item.InputImage4, item.InputImage5, item.InputImage6, item.InputImage7, item.InputImage8, item.InputImage9, item.InputImage10, item.InputVideo, item.DraftCache }
+            return new[] { item.InputImage, item.InputImage2, item.InputImage3, item.InputImage4, item.InputImage5, item.InputImage6, item.InputImage7, item.InputImage8, item.InputImage9, item.InputImage10, item.InputVideo, item.DraftCache, item.Reference1, item.Reference2, item.Reference3, item.Reference4, item.Reference5, item.Reference6, item.Reference7, item.Reference8 }
                 .Where(path => !string.IsNullOrWhiteSpace(path)).ToList();
         }
 
         public void ReplaceFilePathsOnPayloads(List<string> originalPaths, List<string> newPaths, object trackPayload, object itemPayload)
         {
             if (itemPayload is not VideoItemPayload item) return;
-            var paths = new[] { item.InputImage, item.InputImage2, item.InputImage3, item.InputImage4, item.InputImage5, item.InputImage6, item.InputImage7, item.InputImage8, item.InputImage9, item.InputImage10, item.InputVideo, item.DraftCache };
+            var paths = new[] { item.InputImage, item.InputImage2, item.InputImage3, item.InputImage4, item.InputImage5, item.InputImage6, item.InputImage7, item.InputImage8, item.InputImage9, item.InputImage10, item.InputVideo, item.DraftCache, item.Reference1, item.Reference2, item.Reference3, item.Reference4, item.Reference5, item.Reference6, item.Reference7, item.Reference8 };
             for (var index = 0; index < originalPaths.Count && index < newPaths.Count; index++)
             {
                 for (var pathIndex = 0; pathIndex < paths.Length; pathIndex++)
@@ -563,6 +646,7 @@ namespace BflTxtToImgPlugin
             }
             item.InputImage = paths[0]; item.InputImage2 = paths[1]; item.InputImage3 = paths[2]; item.InputImage4 = paths[3]; item.InputImage5 = paths[4];
             item.InputImage6 = paths[5]; item.InputImage7 = paths[6]; item.InputImage8 = paths[7]; item.InputImage9 = paths[8]; item.InputImage10 = paths[9]; item.InputVideo = paths[10]; item.DraftCache = paths[11];
+            item.Reference1 = paths[12]; item.Reference2 = paths[13]; item.Reference3 = paths[14]; item.Reference4 = paths[15]; item.Reference5 = paths[16]; item.Reference6 = paths[17]; item.Reference7 = paths[18]; item.Reference8 = paths[19];
         }
 
         public void UserDataDeleteRequested() => connectionSettings?.DeleteTokens();
