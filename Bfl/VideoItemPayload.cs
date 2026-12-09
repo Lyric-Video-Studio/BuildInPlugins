@@ -80,6 +80,48 @@ namespace BflTxtToImgPlugin
         [EnableFileDrop] public string InputVideo { get; set; }
 
         [EnableFileDrop]
+        [CustomName("Reference 1")]
+        [Description("Image, video or audio file. In the prompt, number each media type separately (image 1, video 1, audio 1).")]
+        public string Reference1 { get; set; }
+
+        [EnableFileDrop]
+        [CustomName("Reference 2")]
+        [Description("Image, video or audio file. In the prompt, number each media type separately (image 1, video 1, audio 1).")]
+        public string Reference2 { get; set; }
+
+        [EnableFileDrop]
+        [CustomName("Reference 3")]
+        [Description("Image, video or audio file. In the prompt, number each media type separately (image 1, video 1, audio 1).")]
+        public string Reference3 { get; set; }
+
+        [EnableFileDrop]
+        [CustomName("Reference 4")]
+        [Description("Image, video or audio file. In the prompt, number each media type separately (image 1, video 1, audio 1).")]
+        public string Reference4 { get; set; }
+
+        [EnableFileDrop]
+        [CustomName("Reference 5")]
+        [Description("Image, video or audio file. In the prompt, number each media type separately (image 1, video 1, audio 1).")]
+        public string Reference5 { get; set; }
+
+        [EnableFileDrop]
+        [CustomName("Reference 6")]
+        [Description("Image, video or audio file. In the prompt, number each media type separately (image 1, video 1, audio 1).")]
+        public string Reference6 { get; set; }
+
+        [EnableFileDrop]
+        [CustomName("Reference 7")]
+        [Description("Image, video or audio file. In the prompt, number each media type separately (image 1, video 1, audio 1).")]
+        public string Reference7 { get; set; }
+
+        [EnableFileDrop]
+        [CustomName("Reference 8")]
+        [Description("Image, video or audio file. In the prompt, number each media type separately (image 1, video 1, audio 1).")]
+        public string Reference8 { get; set; }
+
+        internal string[] OmniReferences => [Reference1, Reference2, Reference3, Reference4, Reference5, Reference6, Reference7, Reference8];
+
+        [EnableFileDrop]
         [Description("Local draft-cache .bin bundle returned by BFL. Draft Enhance uses this to render the matching full-quality video.")]
         public string DraftCache { get; set; }
 
@@ -93,6 +135,17 @@ namespace BflTxtToImgPlugin
             if (propertyName == nameof(SubmittedMode))
             {
                 return false;
+            }
+
+            if (propertyName is nameof(Reference1) or nameof(Reference2) or nameof(Reference3) or nameof(Reference4) or nameof(Reference5) or nameof(Reference6) or nameof(Reference7) or nameof(Reference8))
+            {
+                return track.Mode == VideoTrackPayload.ModeFlux31Omni;
+            }
+
+            if (track.IsFlux31)
+            {
+                return propertyName is nameof(Prompt) or nameof(PollingUrl) or nameof(Duration) ||
+                    (propertyName == nameof(InputImage) && track.Mode == VideoTrackPayload.ModeFlux31ImageToVideo);
             }
 
             var imageProperty = propertyName is nameof(InputImage) or nameof(InputImage2) or nameof(InputImage3) or nameof(InputImage4) or nameof(InputImage5)

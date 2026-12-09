@@ -13,3 +13,6 @@ v1.5.62 - FLUX.3 video support added.
 Current - FLUX.2 image generation and editing.
 Current - FLUX.2 outpaint.
 Current - FLUX.3 text-to-video, image-to-video (up to 10 images with optional exact keyframe seconds), video continuation, video edit and draft enhance.
+Model ID - FLUX 3.1 Video | Name: FLUX 3.1 Omni | Capabilities: text-to-video, mixed image/video/audio references (up to 8), video editing, motion transfer, synchronized audio, fast or quality mode, up to 4K. | Tags: omni reference, audio to video, reference to video, video editing, motion transfer
+Workflow - FLUX 3.1 Omni (default): generate from text alone or up to eight mixed references; use image 1, video 1, audio 1 in the prompt to identify each media type.
+Workflow - FLUX 3.1 Image to Video: animate one exact opening image with synchronized audio.
