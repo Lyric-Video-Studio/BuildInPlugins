@@ -2,13 +2,26 @@ using PluginBase;
 
 namespace GooglePlugin
 {
-    public class ImageTrackPayload : IPayloadPropertyVisibility
+    public class ImageTrackPayload : IPayloadPropertyVisibility, IPropertyOptionsProvider
     {
-        [PropertyComboOptions(["gemini-nano-banana-2.1", "gemini-3.1-flash-lite-image", "gemini-3.1-flash-image-preview", "gemini-3-pro-image-preview", "gemini-2.5-flash-image", "models/imagen-4.0-generate-001"])]
-        public string Model { get; set; } = "gemini-3.1-flash-lite-image";
+        public const string ModelNanoBanana3 = "gemini-nano-banana-3";
+        public const string ModeGenerateEdit = "Generate / Edit";
+        public const string ModeUpscale = "Upscale";
+        public const string ModeDecompose = "Decompose into layers";
+
+        [PropertyComboOptions([ModelNanoBanana3, "gemini-nano-banana-2.1", "gemini-3.1-flash-lite-image", "gemini-3.1-flash-image-preview", "gemini-3-pro-image-preview", "gemini-2.5-flash-image", "models/imagen-4.0-generate-001"])]
+        public string Model { get; set; } = ModelNanoBanana3;
+        [PropertyComboOptions([ModeGenerateEdit, ModeUpscale, ModeDecompose])]
+        public string Mode { get; set; } = ModeGenerateEdit;
+
         public string Prompt { get; set; }
 
-        [PropertyComboOptions(["1K", "2K", "4K"])]
+        [PropertyComboOptions(["Auto", "Transparent", "Opaque"])]
+        public string Background { get; set; } = "Auto";
+
+        [PropertyComboOptions(["2K", "4K", "8K"])]
+        public string UpscaleSize { get; set; } = "4K";
+
         public string Size { get; set; } = "1K";
 
         [PropertyComboOptions(["Auto", "1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"])]
@@ -61,32 +74,60 @@ namespace GooglePlugin
 
         public bool ShouldPropertyBeVisible(string propertyName, object trackPayload, object itemPayload)
         {
+            var isNew = Model == ModelNanoBanana3;
+            var upscale = isNew && Mode == ModeUpscale;
+            var decompose = isNew && Mode == ModeDecompose;
+
+            if (propertyName == nameof(Mode)) return isNew;
+            if (propertyName == nameof(Background)) return isNew && !upscale && !decompose;
+            if (propertyName == nameof(UpscaleSize)) return upscale;
+            if (propertyName == nameof(Prompt)) return !upscale;
             if (propertyName == nameof(Size))
             {
-                return Model is "gemini-nano-banana-2.1" or "gemini-3-pro-image-preview";
+                return (isNew && !upscale) || Model is "gemini-nano-banana-2.1" or "gemini-3-pro-image-preview";
             }
 
             if (propertyName == nameof(ThinkingLevel))
             {
-                return Model == "gemini-nano-banana-2.1";
+                return (isNew && !upscale) || Model == "gemini-nano-banana-2.1";
             }
 
             if (propertyName == nameof(AspectRatio))
             {
-                return Model != "models/imagen-4.0-generate-001";
+                return !upscale && Model != "models/imagen-4.0-generate-001";
             }
 
-            if (IsExtendedReferenceImageProperty(propertyName))
+            if (propertyName.StartsWith(nameof(ImageSource), StringComparison.Ordinal))
             {
-                return SupportsExtendedReferenceImages(Model);
+                return IsReferenceImageVisible(propertyName);
             }
 
             return true;
         }
 
+        public Task<string[]> SelectionOptionsForProperty(string propertyName)
+        {
+            if (propertyName != nameof(Size)) return Task.FromResult(Array.Empty<string>());
+            return Task.FromResult(Model == ModelNanoBanana3
+                ? new[] { "1K", "2K", "4K", "8K" }
+                : new[] { "1K", "2K", "4K" });
+        }
+
+        public int GetMaxReferenceImages()
+        {
+            if (Model == ModelNanoBanana3 && Mode is ModeUpscale or ModeDecompose) return 1;
+            return SupportsExtendedReferenceImages(Model) ? 14 : 4;
+        }
+
+        public bool IsReferenceImageVisible(string propertyName)
+        {
+            if (GetMaxReferenceImages() == 1) return propertyName == nameof(ImageSource);
+            return !IsExtendedReferenceImageProperty(propertyName) || SupportsExtendedReferenceImages(Model);
+        }
+
         public static bool SupportsExtendedReferenceImages(string model)
         {
-            return model is "gemini-nano-banana-2.1"
+            return model is ModelNanoBanana3 or "gemini-nano-banana-2.1"
                 or "gemini-3.1-flash-lite-image"
                 or "gemini-3.1-flash-image-preview"
                 or "gemini-3-pro-image-preview";

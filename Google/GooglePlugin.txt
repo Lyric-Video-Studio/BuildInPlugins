@@ -1,6 +1,7 @@
 Google
 Capabilities - Generate and edit images; generate video with native dialogue, synchronized speech and environmental audio; create speech from text; create music.
 
+Model ID - gemini-nano-banana-3 | Name: Nano Banana 3 | Capabilities: image generation and editing, native transparent PNG, upscaling up to 8K, image layer decomposition. | Tags: text to image, image editing, transparent background, image upscaling, layer decomposition
 Model ID - gemini-nano-banana-2.1 | Name: Nano Banana 2.1 | Capabilities: text-to-image and prompt-based image editing, reference-image composition, object replacement, style and character consistency. | Tags: text to image, image generation, create picture, image editing, edit image
 Model ID - gemini-3.1-flash-image-preview | Name: Gemini 3.1 Flash Image | Capabilities: fast text-to-image, edit pictures with text prompts, use visual references and create assets. | Tags: reference to video, character consistency, reference images, text to image, image generation, create picture
 Model ID - gemini-3-pro-image-preview | Name: Gemini 3 Pro Image | Capabilities: higher-quality prompt-based image generation, image editing, composite scenes and visual references. | Tags: reference to video, character consistency, reference images, text to image, image generation, create picture, image editing, edit image
